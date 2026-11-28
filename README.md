@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/skyfall-banner.jpg" alt="SKYFALL — cinematic sunset wordmark" width="100%">
+  <img src="skyfall-banner.jpg" alt="SKYFALL — cinematic sunset wordmark" width="100%">
 </p>
 
 <h1 align="center">SKYFALL</h1>
