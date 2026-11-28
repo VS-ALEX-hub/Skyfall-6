@@ -2,8 +2,6 @@
   <img src="skyfall-banner.jpg" alt="SKYFALL — cinematic sunset wordmark" width="100%">
 </p>
 
-<h1 align="center">SKYFALL</h1>
-
 <p align="center">
   <strong>An experimental Xbox GDK compatibility layer for Windows.</strong><br>
   <em>Xbox workloads. PC hardware. One compatibility layer.</em>
