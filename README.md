@@ -26,7 +26,7 @@ The working implementation codebase is referred to in engineering notes as `gdkc
 
 ## Architecture
 
-![SKYFALL runtime architecture](assets/skyfall-architecture.svg)
+![SKYFALL runtime architecture](skyfall-architecture.svg)
 
 A more visual project-progress illustration is available at [assets/skyfall-progress-illustration.png](assets/skyfall-progress-illustration.png). Its progress-percentage graphic is illustrative, not a measured completion metric.
 
