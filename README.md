@@ -18,79 +18,70 @@
 
 ## Overview
 
-SKYFALL explores the compatibility work required to run Xbox GDK title workloads on Windows PC hardware. The project combines executable loading and API compatibility, console memory and resource handling, shader translation, and PC graphics backends.
+SKYFALL explores the compatibility work required to run Xbox GDK title workloads on Windows PC hardware. The project combines executable loading and API compatibility, console memory and resource handling, shader translation, command replay, and PC graphics backends.
 
-The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate goal is to execute genuine title-generated GPU work against the title's resources, then extend that execution into graphics rendering.
+The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate objective is to execute genuine title-generated GPU work against title-owned resources, then extend that execution into graphics rendering and presentation.
 
-The current implementation codebase is referred to in engineering notes as `gdkcompat`. This repository currently contains project documentation and branding; the implementation source tree has not yet been published here.
+The working implementation codebase is referred to in engineering notes as `gdkcompat`. **This public repository currently contains documentation and architecture material; the implementation source tree has not been published here.**
+
+## Architecture
+
+![SKYFALL runtime architecture](assets/skyfall-architecture.svg)
+
+A more visual project-progress illustration is available at [assets/skyfall-progress-illustration.png](assets/skyfall-progress-illustration.png). Its progress-percentage graphic is illustrative, not a measured completion metric.
 
 ## Latest verified engineering snapshot
 
-**Snapshot date: 28 November 2026.** These are reported results from specific guarded runs, not live telemetry or universal compatibility claims.
+**Snapshot date: 29 November 2026.** Results below refer to bounded runs and specific tested paths, not universal compatibility claims.
 
 | Area | Latest evidence |
-|---|---:|
-| FSR programs reported GPU bit-exact | 27 / 29 |
-| FSR programs exact on WARP, Iris Xe and Vulkan | 20 / 29 |
-| GPU harness | 64 Vulkan runs; 0 skips, 0 compile failures, 0 harness failures |
-| Direct title-allocation output | 2 successful invocations; 0 differing bytes on CPU verification |
-| Imported guest-memory input | 4 validated root-table/raw-V# ranges, 6,928 bytes total |
-| Combined guarded run peak Job Object memory | 5.61 GiB |
+|---|---|
+| Build pipeline | Current-source Visual Studio 2022 / MSBuild Release build succeeded; original Ninja build directory preserved |
+| Queue/fence and lifter tests | Passed in the reported Release validation run |
+| Iris Xe Vulkan GPU regression | 64 / 64 cases passed; 0 skips and 0 reported failures |
+| Backend GPU producer-consumer | Two Vulkan dispatches shared a storage buffer; 64 consumer results verified with no host-side copy between dispatches |
+| Live title compute | Two PSO 52788 dispatches replayed; 35,937 texels per dispatch matched interpreter output |
+| Live title output reads | 0 image loads reported by the two observed PSO 52788 invocations |
+| High-GPUVA blocker | A 16-byte raw V# range at `0xdc9601ff0` is outside the current snapshot/import window |
+| Graphics evidence | Two rotating 3840 × 2160 RGBA8 presentation surfaces identified; clears and draws recorded but not replayed |
+| First GTA VI frame | Not achieved |
 
-### First title-originated compute replay
+### What the compute evidence proves
 
-A captured title-generated compute workload was replayed through Vulkan. The reported dispatch was **5 × 5 × 33** and produced a **33 × 33 × 33 RGBA16F** image. The full output image and guest-memory readback matched the project's interpreter exactly for that capture.
+The selected live title compute workload was replayed through Vulkan on Intel Iris Xe. Two PSO 52788 invocations each wrote 35,937 texels and matched the interpreter's full-grid output. Both reported zero reads from the output image. This is evidence of selected title-originated compute replay and direct output validation, **not** a title-generated producer-consumer chain.
 
-A later direct-output path wrote the replayed texels into the title's imported allocation at GPUVA `0xde2b80000`:
+Separately, a synthetic Iris Xe Vulkan regression executes two compute dispatches against the same storage buffer. The producer writes 64 values; the consumer reads them and returns 64 verified results. No host data copy occurs between dispatches. This proves a backend GPU-to-GPU handoff for the synthetic workload, not GTA VI integration.
 
-| Resource property | Captured value |
-|---|---:|
-| Format | DXGI format 10 (RGBA16F) |
-| Dimensions | 33 × 33 × 33 |
-| XG swizzle mode | 5 |
-| Row pitch | 320 bytes |
-| Allocation size | 512,000 bytes |
-| Written texels per invocation | 35,937 |
-| CPU verification | 0 differing bytes |
+### Graphics and presentation evidence
 
-Two sequential invocations wrote to the same imported allocation and both passed byte-for-byte CPU verification. The second invocation began with the first invocation's bytes present, but GPU counters recorded **zero reads and 35,937 writes**. Both invocations used the same shader payload. This is not a verified producer-consumer sequence.
+The title capture identified two rotating 3840 × 2160 RGBA8 presentation surfaces. The title clears them to black and records repeated three-vertex draws targeting them, associated with PSO 124 and graphics root 23. Those draws remain unreplayed. A separate PSO 127 investigation still has an unresolved VS/PS semantic mismatch. A guarded record-only run reported no frame at `PresentX #512`.
 
-### What this does — and does not — prove
+### Shader compiler status
 
-- **Proven for the captured workload:** Vulkan executed a replay of a title-originated compute dispatch and wrote output directly into an imported title allocation.
-- **Proven for the tested ranges:** selected imported GPUVA input ranges matched their launch snapshots before and after dispatch.
-- **Not proven:** a second title-generated shader or draw reads and consumes the first dispatch's output.
-- **Not proven:** the replay is integrated into the complete live title command stream. The replay still uses captured launch information and a bounded supported-resource path.
-- **Not achieved:** a GTA VI frame rendered on the host GPU.
-
-The first reported intermediate-register divergence occurs at `v_exp_f32` (ISA offset `0x94`): lane 7, VGPR5 differs by one ULP (`0x3e60001b` versus `0x3e600019`). The captured output image and guest-memory bytes still matched exactly. Intermediate register equivalence remains unresolved.
-
-See [the full status report](docs/STATUS.md), [validation notes](docs/VALIDATION.md), [architecture overview](docs/ARCHITECTURE.md), and [roadmap](docs/ROADMAP.md).
-
-## Implemented areas (tested subsets)
-
-- PE loading, import routing and TLS compatibility
-- XMem allocation compatibility
-- XG texture layout and address calculations for tested formats and modes
-- Console GPU virtual address-space mapping and imported-memory paths for tested ranges
-- D3D12 and Vulkan host-device initialization
-- Compute shader translation to HLSL and SPIR-V for a supported GFX10 instruction subset
-- Wave32 and Wave64 handling in the translator/interpreter
-- Tested buffer, image, sampler and atomic operations in compute workloads
-- DirectStorage / BCPack compatibility shim
-- Silent AcpHal compatibility shim
-- Console queue ABI work and command-list recording
-- Captured-dispatch Vulkan replay and opt-in direct output into a validated imported title allocation
-
-This is not complete Xbox GDK API coverage. Unsupported calls, unimplemented descriptor cases, and unreplayed graphics commands remain.
+The translator reduced generated HLSL for two difficult FSR programs: `0x8e6e0` to 711,196 bytes and `0x95020` to 732,110 bytes. Bounded DXC attempts still did not produce SPIR-V; a normal `-O3` attempt for `0x8e6e0` reported ID overflow. These are translation-size improvements, not successful pipeline or GPU execution results.
 
 ## Current blockers
 
-1. **Producer-consumer integration:** no distinct title-generated consumer has been demonstrated. The repeated PSOs examined so far contain identical shader payloads and the second dispatch is store-only.
-2. **Graphics command execution:** draw calls, graphics pipeline state, some descriptor encodings, barriers, and title D3D12 synchronization still need implementation/replay.
-3. **Live command-chain integration:** direct output is verified, but the output has not yet been shown to feed subsequent title execution without detached replay boundaries.
-4. **FSR validation gaps:** three programs remain unresolved in the latest documented baseline; several outputs are weakly exercised by synthetic inputs.
-5. **Register differences:** 32 intermediate register values differ in the captured shader trace despite exact observable output for that workload.
+1. **High GPUVA mapping:** resolve the exact 16-byte raw V# range at `0xdc9601ff0` by identifying its owning address segment, mapping, permissions and lifetime.
+2. **Title producer-consumer:** no later title-generated operation has been proven to read output written by an earlier title-generated dispatch.
+3. **M2 synchronization:** full title queue/fence ordering, waits and barriers remain incomplete.
+4. **M4 graphics execution:** captured graphics draws and PSOs are not yet replayed successfully.
+5. **PSO 127 stage semantics:** VS/PS meaning remains unresolved despite stage-span evidence.
+6. **FSR compiler scalability:** HLSL output is smaller, but DXC has not completed SPIR-V generation for the two difficult cases.
+7. **M5 first frame:** no genuine GTA VI frame has been rendered and presented.
+
+## Development roadmap
+
+| Milestone | Scope | State |
+|---|---|---|
+| M0 | Vulkan host device | Complete for tested paths |
+| M1 | Console GPU address space | Core tested paths work; broader mapping semantics remain |
+| M2 | Compute and command execution | Selected dispatch replay works; full live integration incomplete |
+| M3 | Production shader translation | Substantial supported subset; compiler and correctness gaps remain |
+| M4 | Graphics execution | Incomplete; recorded draws are not replayed |
+| M5 | First rendered and presented frame | Not achieved |
+
+See [STATUS](docs/STATUS.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [ROADMAP](docs/ROADMAP.md), and [VALIDATION](docs/VALIDATION.md) for details.
 
 ## Host test environment
 
@@ -98,34 +89,22 @@ This is not complete Xbox GDK API coverage. Unsupported calls, unimplemented des
 |---|---|
 | CPU | Intel Core i5-1135G7 (Tiger Lake) |
 | GPU | Intel Iris Xe, 80 EU |
+| System memory | 24 GB shared between CPU and integrated GPU |
 | Graphics APIs | Direct3D 12 and Vulkan |
-| System memory | 24 GB |
-| Guarded title execution | 8 GiB Job Object cap; 55–60 second runs |
+| Primary current regression backend | Vulkan on Iris Xe |
+| Guarded title execution | 8 GiB Job Object cap; 55-second default smoke test |
 | Shader harness | 6 GiB cap |
 
-Exact OS build, graphics driver, Vulkan SDK, and compiler versions should be recorded with each reproducible test run.
-
-## Development roadmap
-
-| Milestone | Scope | State |
-|---|---|---|
-| M0 | Vulkan host device | Complete for tested paths |
-| M1 | Console GPU address space | Complete for tested paths; broader coverage remains |
-| M2 | Compute execution | Core and captured dispatch replay work; live integration incomplete |
-| M3 | Production shader translation | Substantial supported subset; validation and compiler gaps remain |
-| M4 | Graphics execution | Incomplete |
-| M5 | First rendered frame | Not achieved |
-
-The detailed next steps are tracked in [ROADMAP.md](docs/ROADMAP.md).
+The 24 GB system RAM figure is not equivalent to dedicated console GDDR6. Iris Xe uses shared system memory and has different bandwidth, scheduling and resource constraints.
 
 ## Engineering principles
 
-- Separate decoding, translation, compilation, pipeline creation, command recording, submission, replay, GPU execution, output validation, and rendering.
+- Separate decoding, translation, compilation, pipeline creation, command recording, submission, replay, GPU execution, output validation, rendering and presentation.
 - Do not treat synthetic inputs as proof of real game synchronization or resource behavior.
 - Do not treat a descriptor reference as proof that a shader actually reads the resource.
 - Do not silently turn unsupported title calls into successful no-ops.
 - Preserve known-good detached replay as a fallback while live integration advances.
-- Keep D3D12 and Vulkan results separate and report limitations alongside milestones.
+- Report limitations alongside every milestone.
 
 ## Licensing and third-party material
 
