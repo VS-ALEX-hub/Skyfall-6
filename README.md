@@ -10,101 +10,83 @@
 <p align="center">
   <img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="Graphics backends: D3D12 and Vulkan" src="https://img.shields.io/badge/backends-D3D12%20%7C%20Vulkan-8A2BE2">
+  <img alt="Graphics backend: Vulkan" src="https://img.shields.io/badge/backend-Vulkan-8A2BE2">
   <img alt="Test host: Intel Iris Xe" src="https://img.shields.io/badge/test%20host-Intel%20Iris%20Xe-0071C5">
 </p>
 
-> **Research software — highly experimental.** SKYFALL is not a complete Xbox emulator. It has not rendered a GTA VI frame and does not claim playable compatibility.
+> **Research software — highly experimental.** SKYFALL has executed captured GTA VI title-generated graphics draws on Intel Iris Xe and presented a diagnostic view of the title's intermediate surface through a Vulkan swapchain. The normal title back-buffer composite remains black, and playable compatibility has not been demonstrated.
 
 ## Overview
 
 SKYFALL explores the compatibility work required to run Xbox GDK title workloads on Windows PC hardware. The project combines executable loading and API compatibility, console memory and resource handling, shader translation, command replay, and PC graphics backends.
 
-The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate objective is to execute genuine title-generated GPU work against title-owned resources, then extend that execution into graphics rendering and presentation.
+The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate objective is to reproduce the title's real rendering path and present its first correctly composed title-generated frame.
 
-The working implementation codebase is referred to in engineering notes as `gdkcompat`. **This public repository currently contains documentation and architecture material; the implementation source tree has not been published here.**
+The working implementation codebase is referred to in engineering notes as `gdkcompat`. **This public repository contains documentation and architecture material; the implementation source tree remains local and is not published here.**
 
 ## Architecture
 
 ![SKYFALL runtime architecture](skyfall-architecture.svg)
 
-A more visual project-progress illustration is available at [assets/skyfall-progress-illustration.png](assets/skyfall-progress-illustration.png). Its progress-percentage graphic is illustrative, not a measured completion metric.
+A visual project-progress illustration is available at [skyfall-progress-illustration.png](skyfall-progress-illustration.png). Its percentage graphic is illustrative, not a measured completion metric.
 
 ## Latest verified engineering snapshot
 
-**Snapshot date: 29 November 2026.** Results below refer to bounded runs and specific tested paths, not universal compatibility claims.
+**Snapshot date: 30 November 2026.** The current evidence is limited to the specific builds, captures and tests described below.
 
 | Area | Latest evidence |
 |---|---|
-| Build pipeline | Current-source Visual Studio 2022 / MSBuild Release build succeeded; original Ninja build directory preserved |
-| Queue/fence and lifter tests | Passed in the reported Release validation run |
-| Iris Xe Vulkan GPU regression | 64 / 64 cases passed; 0 skips and 0 reported failures |
-| Backend GPU producer-consumer | Two Vulkan dispatches shared a storage buffer; 64 consumer results verified with no host-side copy between dispatches |
-| Live title compute | Two PSO 52788 dispatches replayed; 35,937 texels per dispatch matched interpreter output |
-| Live title output reads | 0 image loads reported by the two observed PSO 52788 invocations |
-| High-GPUVA blocker | A 16-byte raw V# range at `0xdc9601ff0` is outside the current snapshot/import window |
-| Graphics evidence | Two rotating 3840 × 2160 RGBA8 presentation surfaces identified; clears and draws recorded but not replayed |
-| First GTA VI frame | Not achieved |
+| Host | Intel Core i5-1135G7, Intel Iris Xe (80 EU), 24 GB shared system RAM |
+| Title execution | Guarded runs reach the title frame loop and `PresentX` |
+| Compute | A narrow live title compute workload has been replayed and compared with the interpreter |
+| Graphics shaders | A captured GTA VI VS/PS pair executes as a Vulkan graphics pipeline; 1,069 interior pixels compared, worst difference 1/255 (synthetic inputs) |
+| First live title draw | PSO 57 background fill executed and matched the interpreter |
+| Live content draws | Eight indexed/vector UI draws executed from captured title commands/data; checked pixels matched the interpreter |
+| Frame reconstruction | Account-picker UI reconstructed from 11 draws of one captured title frame; ten draws into the intermediate surface matched references |
+| Surface writeback | 8,294,400 texels written to the title-owned intermediate-surface allocation; 8,320 sampled texels read back identically |
+| Surface layout caveat | Writeback used a bijective non-XOR substitute for `SW_64KB_R_X`; it is not console-bit-exact |
+| Diagnostic presentation | 128+ frames presented through an opt-in Vulkan swapchain using the intermediate surface as a diagnostic source |
+| Normal back buffer | Still black: PSO 127's composite reads an empty descriptor source at CPU heap index 690 |
+| Playable compatibility | Not demonstrated |
 
-### What the compute evidence proves
+### What the current presentation result means
 
-The selected live title compute workload was replayed through Vulkan on Intel Iris Xe. Two PSO 52788 invocations each wrote 35,937 texels and matched the interpreter's full-grid output. Both reported zero reads from the output image. This is evidence of selected title-originated compute replay and direct output validation, **not** a title-generated producer-consumer chain.
+The opt-in presenter opens a separate 1280 × 720 SKYFALL window and presents an image at `PresentX`. Selecting `GDK_PRESENT_SOURCE=intermediate` displays the live account-picker image reconstructed from the title's draws. The normal title back buffer remains black because PSO 127's composite has an unresolved slot-0 constant-buffer descriptor. Therefore this is **diagnostic presentation of the intermediate source**, not yet a correctly composed frame from the title's normal presentation back buffer.
 
-Separately, a synthetic Iris Xe Vulkan regression executes two compute dispatches against the same storage buffer. The producer writes 64 values; the consumer reads them and returns 64 verified results. No host data copy occurs between dispatches. This proves a backend GPU-to-GPU handoff for the synthetic workload, not GTA VI integration.
-
-### Graphics and presentation evidence
-
-The title capture identified two rotating 3840 × 2160 RGBA8 presentation surfaces. The title clears them to black and records repeated three-vertex draws targeting them, associated with PSO 124 and graphics root 23. Those draws remain unreplayed. A separate PSO 127 investigation still has an unresolved VS/PS semantic mismatch. A guarded record-only run reported no frame at `PresentX #512`.
-
-### Shader compiler status
-
-The translator reduced generated HLSL for two difficult FSR programs: `0x8e6e0` to 711,196 bytes and `0x95020` to 732,110 bytes. Bounded DXC attempts still did not produce SPIR-V; a normal `-O3` attempt for `0x8e6e0` reported ID overflow. These are translation-size improvements, not successful pipeline or GPU execution results.
+The fast replay and presentation paths are opt-in. The fast path currently allocates buffers, copies snapshots and waits for the GPU per draw; performance optimization and sustained gameplay have not been established.
 
 ## Current blockers
 
-1. **High GPUVA mapping:** resolve the exact 16-byte raw V# range at `0xdc9601ff0` by identifying its owning address segment, mapping, permissions and lifetime.
-2. **Title producer-consumer:** no later title-generated operation has been proven to read output written by an earlier title-generated dispatch.
-3. **M2 synchronization:** full title queue/fence ordering, waits and barriers remain incomplete.
-4. **M4 graphics execution:** captured graphics draws and PSOs are not yet replayed successfully.
-5. **PSO 127 stage semantics:** VS/PS meaning remains unresolved despite stage-span evidence.
-6. **FSR compiler scalability:** HLSL output is smaller, but DXC has not completed SPIR-V generation for the two difficult cases.
-7. **M5 first frame:** no genuine GTA VI frame has been rendered and presented.
+1. **Device slot 55 / descriptor creation:** resource ID `0x11A` resolves to CPU descriptor-heap index 690, whose source descriptor is all zeros. Slot 55 is a leading suspect for the missing creation path, but its responsibility is not yet proven.
+2. **PSO 127 composite:** the missing slot-0 descriptor prevents the normal title back buffer from being correctly composed.
+3. **Console-exact surface layout:** the intermediate writeback used a non-XOR substitute because the console pipe configuration needed for `SW_64KB_R_X` has not been recovered.
+4. **Sustained frame execution:** 128+ diagnostic frames were presented, but stable gameplay and long-duration correctness have not been demonstrated.
+5. **Performance:** the fast path still performs per-draw allocation, snapshot copying and GPU waits. It needs timing instrumentation and measured optimization.
 
 ## Development roadmap
 
 | Milestone | Scope | State |
 |---|---|---|
-| M0 | Vulkan host device | Complete for tested paths |
-| M1 | Console GPU address space | Core tested paths work; broader mapping semantics remain |
-| M2 | Compute and command execution | Selected dispatch replay works; full live integration incomplete |
-| M3 | Production shader translation | Substantial supported subset; compiler and correctness gaps remain |
-| M4 | Graphics execution | Incomplete; recorded draws are not replayed |
-| M5 | First rendered and presented frame | Not achieved |
+| M0 | Vulkan host device and backend bring-up | Complete for tested paths |
+| M1 | Console GPU address space and resource memory | Core tested paths work; broader mapping semantics remain |
+| M2 | Compute and command execution | Narrow live title compute replay works; full integration incomplete |
+| M3 | Shader translation | Substantial compute and initial graphics subset; semantic and compiler gaps remain |
+| M4 | Graphics execution | Live title-generated draws execute; broader correctness and state coverage remain |
+| M5 | First correctly composed and presented title frame | Diagnostic intermediate presentation works; normal title back buffer is still black |
 
-See [STATUS](docs/STATUS.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [ROADMAP](docs/ROADMAP.md), and [VALIDATION](docs/VALIDATION.md) for details.
+## Detailed engineering report
 
-## Host test environment
-
-| Component | Reported environment |
-|---|---|
-| CPU | Intel Core i5-1135G7 (Tiger Lake) |
-| GPU | Intel Iris Xe, 80 EU |
-| System memory | 24 GB shared between CPU and integrated GPU |
-| Graphics APIs | Direct3D 12 and Vulkan |
-| Primary current regression backend | Vulkan on Iris Xe |
-| Guarded title execution | 8 GiB Job Object cap; 55-second default smoke test |
-| Shader harness | 6 GiB cap |
-
-The 24 GB system RAM figure is not equivalent to dedicated console GDDR6. Iris Xe uses shared system memory and has different bandwidth, scheduling and resource constraints.
+See [M4 live graphics and M5 diagnostic presentation — 30 November 2026](docs/M4-M5-live-graphics-presentation-2026-11-30.md) for the draw evidence, blend-state findings, surface-writeback caveat, diagnostic swapchain behavior, validation results and next blockers.
 
 ## Engineering principles
 
 - Separate decoding, translation, compilation, pipeline creation, command recording, submission, replay, GPU execution, output validation, rendering and presentation.
-- Do not treat synthetic inputs as proof of real game synchronization or resource behavior.
+- Do not treat synthetic inputs as proof of real title resource behavior.
 - Do not treat a descriptor reference as proof that a shader actually reads the resource.
+- Do not treat diagnostic intermediate-surface presentation as a correctly composed title back-buffer frame.
+- Do not claim console-exact swizzle compatibility when a substitute layout is used.
 - Do not silently turn unsupported title calls into successful no-ops.
-- Preserve known-good detached replay as a fallback while live integration advances.
-- Report limitations alongside every milestone.
+- Measure performance before optimizing; correctness and reproducibility remain prerequisites.
 
 ## Licensing and third-party material
 
