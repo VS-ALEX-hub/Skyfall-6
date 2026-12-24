@@ -14,13 +14,13 @@
   <img alt="Test host: Intel Iris Xe" src="https://img.shields.io/badge/test%20host-Intel%20Iris%20Xe-0071C5">
 </p>
 
-> **Research software — highly experimental.** SKYFALL has executed captured GTA VI title-generated graphics draws on Intel Iris Xe and presented a diagnostic view of the title's intermediate surface through a Vulkan swapchain. The normal title back-buffer composite remains black, and playable compatibility has not been demonstrated.
+> **Research software — highly experimental.** On 24 December 2026 SKYFALL ran the story's prologue of GTA VI on an Intel Iris Xe laptop, from the menus to a scene the player can walk through with a controller. It is far from finished: scenes are much too dark, some objects are missing or black, and the playable scene has run at roughly 2 to 7 frames per second.
 
 ## Overview
 
 SKYFALL explores the compatibility work required to run Xbox GDK title workloads on Windows PC hardware. The project combines executable loading and API compatibility, console memory and resource handling, shader translation, command replay, and PC graphics backends.
 
-The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate objective is to reproduce the title's real rendering path and present its first correctly composed title-generated frame.
+The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate objective is a faster and more correct picture in the first playable scene.
 
 The working implementation codebase is referred to in engineering notes as `gdkcompat`. **This public repository contains documentation and architecture material; the implementation source tree remains local and is not published here.**
 
@@ -32,51 +32,39 @@ A visual project-progress illustration is available at [skyfall-progress-illustr
 
 ## Latest verified engineering snapshot
 
-**Snapshot date: 30 November 2026.** The current evidence is limited to the specific builds, captures and tests described below.
+**Snapshot date: 24 December 2026.** The evidence is limited to the specific builds and runs on one laptop.
 
 | Area | Latest evidence |
 |---|---|
-| Host | Intel Core i5-1135G7, Intel Iris Xe (80 EU), 24 GB shared system RAM |
-| Title execution | Guarded runs reach the title frame loop and `PresentX` |
-| Compute | A narrow live title compute workload has been replayed and compared with the interpreter |
-| Graphics shaders | A captured GTA VI VS/PS pair executes as a Vulkan graphics pipeline; 1,069 interior pixels compared, worst difference 1/255 (synthetic inputs) |
-| First live title draw | PSO 57 background fill executed and matched the interpreter |
-| Live content draws | Eight indexed/vector UI draws executed from captured title commands/data; checked pixels matched the interpreter |
-| Frame reconstruction | Account-picker UI reconstructed from 11 draws of one captured title frame; ten draws into the intermediate surface matched references |
-| Surface writeback | 8,294,400 texels written to the title-owned intermediate-surface allocation; 8,320 sampled texels read back identically |
-| Surface layout caveat | Writeback used a bijective non-XOR substitute for `SW_64KB_R_X`; it is not console-bit-exact |
-| Diagnostic presentation | 128+ frames presented through an opt-in Vulkan swapchain using the intermediate surface as a diagnostic source |
-| Normal back buffer | Still black: PSO 127's composite reads an empty descriptor source at CPU heap index 690 |
-| Playable compatibility | Not demonstrated |
+| Host | Intel Core i5-1135G7, Intel Iris Xe (80 EU), 24 GB shared system RAM, Windows 10 |
+| Output | 1920 × 1080, with the title in its Series S mode |
+| Menus | Start screens, main menu, settings and pause menu work with a controller, at about 19 to 25 fps in the longest run |
+| Story | The opening film plays, followed by the first playable scene: walking, talking and dialogue choices work, with subtitles |
+| Saving | Local save files work: a story save is written, found again and continued |
+| Longest player-driven run | About 16 minutes, ended on request |
+| Speed in the story | About 2 to 7 fps, depending on the scene |
+| Graphics driver | No loss of the graphics device in the runs of 24 December |
 
-### What the current presentation result means
+## Known problems
 
-The opt-in presenter opens a separate 1280 × 720 SKYFALL window and presents an image at `PresentX`. Selecting `GDK_PRESENT_SOURCE=intermediate` displays the live account-picker image reconstructed from the title's draws. The normal title back buffer remains black because PSO 127's composite has an unresolved slot-0 constant-buffer descriptor. Therefore this is **diagnostic presentation of the intermediate source**, not yet a correctly composed frame from the title's normal presentation back buffer.
-
-The fast replay and presentation paths are opt-in. The fast path currently allocates buffers, copies snapshots and waits for the GPU per draw; performance optimization and sustained gameplay have not been established.
-
-## Current blockers
-
-1. **Device slot 55 / descriptor creation:** resource ID `0x11A` resolves to CPU descriptor-heap index 690, whose source descriptor is all zeros. Slot 55 is a leading suspect for the missing creation path, but its responsibility is not yet proven.
-2. **PSO 127 composite:** the missing slot-0 descriptor prevents the normal title back buffer from being correctly composed.
-3. **Console-exact surface layout:** the intermediate writeback used a non-XOR substitute because the console pipe configuration needed for `SW_64KB_R_X` has not been recovered.
-4. **Sustained frame execution:** 128+ diagnostic frames were presented, but stable gameplay and long-duration correctness have not been demonstrated.
-5. **Performance:** the fast path still performs per-draw allocation, snapshot copying and GPU waits. It needs timing instrumentation and measured optimization.
+1. **Speed:** the story is too slow for normal play. The main costs are preparing draws and dispatches on one processor core, waiting for results from the graphics chip, and the scene's compute work.
+2. **Lighting:** indoor scenes and people are far too dark.
+3. **Missing or wrong surfaces:** some faces, hair and clothes are torn, black or missing.
+4. **Pause menu:** a large white area appears behind the menu.
+5. **Crashes:** two runs on 24 December ended in an access violation, one of them about a second after the film was skipped. The causes are not known yet.
+6. **Calls not played yet:** one kind of indirect compute call is recognised but not executed.
 
 ## Development roadmap
 
 | Milestone | Scope | State |
 |---|---|---|
 | M0 | Vulkan host device and backend bring-up | Complete for tested paths |
-| M1 | Console GPU address space and resource memory | Core tested paths work; broader mapping semantics remain |
-| M2 | Compute and command execution | Narrow live title compute replay works; full integration incomplete |
-| M3 | Shader translation | Substantial compute and initial graphics subset; semantic and compiler gaps remain |
-| M4 | Graphics execution | Live title-generated draws execute; broader correctness and state coverage remain |
-| M5 | First correctly composed and presented title frame | Diagnostic intermediate presentation works; normal title back buffer is still black |
-
-## Detailed engineering report
-
-See [M4 live graphics and M5 diagnostic presentation — 30 November 2026](docs/M4-M5-live-graphics-presentation-2026-11-30.md) for the draw evidence, blend-state findings, surface-writeback caveat, diagnostic swapchain behavior, validation results and next blockers.
+| M1 | Console GPU address space and resource memory | Works for the title's menus and prologue |
+| M2 | Compute and command execution | Runs the title's frames; one kind of indirect call is missing |
+| M3 | Shader translation | Covers most programs seen so far; some are still refused or wrong |
+| M4 | Graphics execution | Draws the prologue's scenes, including mesh-shader geometry run as compute; faults remain |
+| M5 | First correctly composed and presented title frame | Menus and story frames are presented from the title's own frame loop; story scenes are not yet correct |
+| M6 | Playable prologue | Reached in a first, slow form; speed and picture are being worked on |
 
 ## Engineering principles
 
