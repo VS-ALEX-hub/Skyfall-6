@@ -1,81 +1,92 @@
 <p align="center">
-  <img src="skyfall-banner.jpg" alt="SKYFALL — cinematic sunset wordmark" width="100%">
+  <img src="skyfall-banner.png" alt="SKYFALL" width="100%">
 </p>
 
 <p align="center">
-  <strong>An experimental Xbox GDK compatibility layer for Windows.</strong><br>
-  <em>Xbox workloads. PC hardware. One compatibility layer.</em>
+  <strong>An experimental compatibility layer: runs an Xbox Series build of Grand Theft Auto VI on a Windows PC through Vulkan.</strong>
 </p>
 
 <p align="center">
-  <img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
-  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
-  <img alt="Graphics backend: Vulkan" src="https://img.shields.io/badge/backend-Vulkan-8A2BE2">
-  <img alt="Test host: Intel Iris Xe" src="https://img.shields.io/badge/test%20host-Intel%20Iris%20Xe-0071C5">
+  <img alt="Status: early preview" src="https://img.shields.io/badge/status-early%20preview-orange">
+  <img alt="Platform: Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-0078D6">
+  <img alt="Graphics: Vulkan 1.3 or newer" src="https://img.shields.io/badge/graphics-Vulkan%201.3%2B-8A2BE2">
 </p>
 
-> **Research software — highly experimental.** On 24 December 2026 SKYFALL ran the story's prologue of GTA VI on an Intel Iris Xe laptop, from the menus to a scene the player can walk through with a controller. It is far from finished: scenes are much too dark, some objects are missing or black, and the playable scene has run at roughly 2 to 7 frames per second.
+> **This is an early, slow and unfinished preview.** It can crash or freeze, so save often. It has been tested on **one** laptop.
+>
+> **No game content is included.** You need your own copy of the game. Please do not ask here where to get one.
+>
+> SKYFALL is a private hobby project. It is **not affiliated with, endorsed by or connected to** Rockstar Games, Take-Two Interactive, Microsoft or Xbox. Their names and marks belong to them and are used only to say what the software works with.
 
-## Overview
+## Download
 
-SKYFALL explores the compatibility work required to run Xbox GDK title workloads on Windows PC hardware. The project combines executable loading and API compatibility, console memory and resource handling, shader translation, command replay, and PC graphics backends.
+**[SKYFALL.zip](download/SKYFALL.zip)** (<!--size-->58 MB<!---->, <!--date-->2026-12-30<!---->)
 
-The primary research workload is an unpacked Xbox Series X|S build of **Grand Theft Auto VI**. The immediate objective is a faster and more correct picture in the first playable scene.
+SHA-256: <!--sha256-->`11d1415170ceeb3443ff3bf6230e0889fbebf81a113479ec34eba9c997301df5`
 
-The working implementation codebase is referred to in engineering notes as `gdkcompat`. **This public repository contains documentation and architecture material; the implementation source tree remains local and is not published here.**
+1. Unpack the zip into a short path, such as `D:\SKYFALL`.
+2. Connect your controller, then start `SKYFALL.cmd`.
+3. The first time it asks for the folder of your own game copy. It remembers the answer.
 
-## Architecture
+<!--saves-->Saves, logs and settings stay in the folder `data` beside the program.<!----> To go back to nothing, delete the folder.
 
-![SKYFALL runtime architecture](skyfall-architecture.svg)
+The programs are not signed, so Windows may warn you. Compare the SHA-256 first: `Get-FileHash <zip>` in PowerShell.
 
-A visual project-progress illustration is available at [skyfall-progress-illustration.png](skyfall-progress-illustration.png). Its percentage graphic is illustrative, not a measured completion metric.
+**One file is not included:** textures in the console's *BCPack* format need a file of format tables, `data\bcpack-tables.bin`. It is not part of this project. Without it those textures cannot be read, and the game may not get far.
 
-## Latest verified engineering snapshot
+### What you need
 
-**Snapshot date: 24 December 2026.** The evidence is limited to the specific builds and runs on one laptop.
-
-| Area | Latest evidence |
+| | |
 |---|---|
-| Host | Intel Core i5-1135G7, Intel Iris Xe (80 EU), 24 GB shared system RAM, Windows 10 |
-| Output | 1920 × 1080, with the title in its Series S mode |
-| Menus | Start screens, main menu, settings and pause menu work with a controller, at about 19 to 25 fps in the longest run |
-| Story | The opening film plays, followed by the first playable scene: walking, talking and dialogue choices work, with subtitles |
-| Saving | Local save files work: a story save is written, found again and continued |
-| Longest player-driven run | About 16 minutes, ended on request |
-| Speed in the story | About 2 to 7 fps, depending on the scene |
-| Graphics driver | No loss of the graphics device in the runs of 24 December |
+| Windows | 10 (version 2004) or 11, 64-bit |
+| Processor | with AVX2; tested on a Core i5-1135G7 |
+| Graphics | a chip and driver with Vulkan 1.3 or newer; tested only on Intel Iris Xe |
+| Memory | about 12 GB **free** when you start; tested with 24 GB in all |
+| Game | your own copy, unpacked and readable |
 
-## Known problems
+## What is new
 
-1. **Speed:** the story is too slow for normal play. The main costs are preparing draws and dispatches on one processor core, waiting for results from the graphics chip, and the scene's compute work.
-2. **Lighting:** indoor scenes and people are far too dark.
-3. **Missing or wrong surfaces:** some faces, hair and clothes are torn, black or missing.
-4. **Pause menu:** a large white area appears behind the menu.
-5. **Crashes:** two runs on 24 December ended in an access violation, one of them about a second after the film was skipped. The causes are not known yet.
-6. **Calls not played yet:** one kind of indirect compute call is recognised but not executed.
+<sub>Version: BOLIDE XR5 Extreme</sub>
 
-## Development roadmap
+- **A governor.** While you play, it aims for 15 pictures a second. When a picture takes too long it leaves out shadows, small things and far things, and brings them back when there is room.
+- **Fewer effects while you play.** Films keep their look.
+- **Only what is in view is drawn.** Things behind you, beside you or hidden behind others are left out.
+- **Shadows are kept** from one picture to the next instead of being drawn anew each time.
+- **Sound repaired.** Helper threads unpack it ahead of time, so it no longer breaks up in busy scenes on the tested laptop.
 
-| Milestone | Scope | State |
-|---|---|---|
-| M0 | Vulkan host device and backend bring-up | Complete for tested paths |
-| M1 | Console GPU address space and resource memory | Works for the title's menus and prologue |
-| M2 | Compute and command execution | Runs the title's frames; one kind of indirect call is missing |
-| M3 | Shader translation | Covers most programs seen so far; some are still refused or wrong |
-| M4 | Graphics execution | Draws the prologue's scenes, including mesh-shader geometry run as compute; faults remain |
-| M5 | First correctly composed and presented title frame | Menus and story frames are presented from the title's own frame loop; story scenes are not yet correct |
-| M6 | Playable prologue | Reached in a first, slow form; speed and picture are being worked on |
+### BOLIDE XR
 
-## Engineering principles
+BOLIDE is the engine that translates the game's graphics. BOLIDE XR is its layer for speed and sharpness. It decides what need not be drawn, reuses what has not changed, and enlarges the picture from 1024 x 576 to 1920 x 1080 with an upscaler of its own. In the low graphics setting you see its cuts. The picture is not the game's own full picture.
 
-- Separate decoding, translation, compilation, pipeline creation, command recording, submission, replay, GPU execution, output validation, rendering and presentation.
-- Do not treat synthetic inputs as proof of real title resource behavior.
-- Do not treat a descriptor reference as proof that a shader actually reads the resource.
-- Do not treat diagnostic intermediate-surface presentation as a correctly composed title back-buffer frame.
-- Do not claim console-exact swizzle compatibility when a substitute layout is used.
-- Do not silently turn unsupported title calls into successful no-ops.
-- Measure performance before optimizing; correctness and reproducibility remain prerequisites.
+## How fast is it?
 
-## Licensing and third-party material
+Honest numbers, measured on one laptop: Core i5-1135G7 with Iris Xe, 24 GB, low graphics, 576p inside, 1080p out.
 
-No project license has been selected. Until a license is added, all rights are reserved by the copyright holder; public repository visibility does not grant permission to reuse the code. Do not upload proprietary game binaries, game assets, shader packages, title dumps, or other material you are not authorized to redistribute. External implementation projects used as technical references must not be copied into production without reviewing their license obligations.
+| Part | Pictures a second |
+|---|---|
+| Opening film | 5.8 to 6.4 |
+| Played part, from the prison to the end of the first chase | 7.3 on average (6.7 before XR5) |
+| The slowest minute of it | 4.7 |
+| Boat missions | 4 to 10 |
+
+The 15 of the governor is its **aim**, not what this laptop reaches. The first time in each place is slower, because shader programs are compiled once and then kept.
+
+## Known limits
+
+- The world looks bare while you play: few shadows, and things are missing in the distance.
+- Some models and signs load late.
+- It is an early preview that can crash or freeze. Save often.
+- Only one kind of graphics chip has been tried. Others may show a wrong picture or none.
+- No online play. The layer blocks the game's network calls and claims no licences.
+
+## How it works
+
+![How SKYFALL works](skyfall-architecture.svg)
+
+More in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). To build it yourself, see [docs/BUILD.md](docs/BUILD.md).
+
+## Licence
+
+SKYFALL is free software under the **GNU General Public License, version 3 or later** ([LICENSE](LICENSE)). You may use, change and share it; whoever shares it passes on the source under the same licence. It comes without any warranty. It contains work that follows **VIctory** and **Leonida**, both GPL-3.0-or-later: thank you. Parts made by others: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Please do not post game files, shader dumps, memory dumps, keys or links to them in issues. See [CONTRIBUTING.md](CONTRIBUTING.md).

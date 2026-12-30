@@ -1,0 +1,2 @@
+# The session card's "UPDATES" line: the first non-comment line, shown as is.
+BOLIDE XR5 Extreme · Aims for 15 FPS while you play · Sound repaired

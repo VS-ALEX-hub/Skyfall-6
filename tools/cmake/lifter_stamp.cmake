@@ -1,0 +1,18 @@
+# Writes OUT: one string, the hash of the translator's sources (DIR/*.cpp, *.h). Run by the build whenever one of them changes.
+file(GLOB files ${DIR}/*.cpp ${DIR}/*.h ${DIR}/*.inc)
+list(SORT files)
+set(all "")
+foreach(f ${files})
+  file(SHA256 ${f} h)
+  string(APPEND all "${h}")
+endforeach()
+string(SHA256 stamp "${all}")
+# The lean form's (gfx10_lean.inl, gfx10_plan.inl) apart: a change there leaves the stored whole-wave translations valid.
+file(GLOB files ${DIR}/*.inl)
+list(SORT files)
+foreach(f ${files})
+  file(SHA256 ${f} h)
+  string(APPEND all "${h}")
+endforeach()
+string(SHA256 lean "${all}")
+file(WRITE ${OUT} "#include \"lifter/stamp.h\"\nnamespace gdk::lifter { const char* translator_stamp() { return \"${stamp}\"; } const char* lean_stamp() { return \"${lean}\"; } }\n")

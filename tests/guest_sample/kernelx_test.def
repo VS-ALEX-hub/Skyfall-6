@@ -1,0 +1,7 @@
+; Import library for a fake "kernelx.dll". Linking guest_sample against it
+; produces an image that, like a console title, imports from kernelx.dll and
+; therefore cannot be started by the Windows loader on a PC.
+LIBRARY kernelx.dll
+EXPORTS
+  GetTickCount64
+  XGdkCompatProbeUnimplemented

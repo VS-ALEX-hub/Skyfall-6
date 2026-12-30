@@ -6,3 +6,5 @@
 *.exe binary
 *.dll binary
 *.pdb binary
+*.ico binary
+*.bmp binary
